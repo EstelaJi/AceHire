@@ -3,11 +3,13 @@ import express from 'express';
 import cors from 'cors';
 import { Server as SocketServer, Socket } from 'socket.io';
 import { createClient } from 'redis';
-import { Pool } from 'pg';
 import axios from 'axios';
 import { v4 as uuid } from 'uuid';
 import FormData from 'form-data';
 import { config } from './config';
+import { initDatabase, seedQuestions, pool } from './db/init';
+import { initialQuestions } from './data/questions';
+import questionsRouter from './routes/questions';
 
 type Role = 'ai' | 'candidate';
 
@@ -61,7 +63,8 @@ const io = new SocketServer(server, {
 const redis = createClient({ url: config.redisUrl });
 redis.on('error', err => console.error('Redis error', err));
 
-const pool = new Pool({ connectionString: config.postgresUrl });
+// Use pool from db/init module
+// pool is already imported from './db/init'
 
 app.get('/health', async (_req, res) => {
   try {
@@ -288,7 +291,14 @@ io.on('connection', socket => {
   });
 });
 
+// Register API routes
+app.use('/api/questions', questionsRouter);
+
 async function start() {
+  // Initialize database schema and seed data
+  await initDatabase();
+  await seedQuestions(initialQuestions);
+
   await redis.connect();
   server.listen(config.port, () => {
     console.log(`API server listening on http://localhost:${config.port}`);

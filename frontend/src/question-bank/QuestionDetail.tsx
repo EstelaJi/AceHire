@@ -1,26 +1,34 @@
 import { useParams, Link } from 'react-router-dom';
-import { Card, Tag, Button, Typography, Divider } from 'antd';
+import { Card, Tag, Button, Typography, Divider, Spin, message } from 'antd';
 import { ArrowLeft, Lightbulb, MessageSquare } from 'lucide-react';
-import { questions, Question } from '../home/questionsData';
+import { useState, useEffect } from 'react';
+import { questionApi, Question } from '../services/questionApi';
 
 const { Title, Paragraph } = Typography;
 
 export default function QuestionDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const question = questions.find(q => q.id === id);
+  const [question, setQuestion] = useState<Question | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  if (!question) {
-    return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center">
-          <Title level={2}>Question not found</Title>
-          <Link to="/question-bank" className="text-primary">
-            Back to Question Bank
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  useEffect(() => {
+    if (id) {
+      fetchQuestion(parseInt(id, 10));
+    }
+  }, [id]);
+
+  const fetchQuestion = async (questionId: number) => {
+    try {
+      setLoading(true);
+      const data = await questionApi.getQuestionById(questionId);
+      setQuestion(data);
+    } catch (error) {
+      console.error('Error fetching question:', error);
+      message.error('Failed to load question details.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const getLevelColor = (level: string) => {
     switch (level) {
@@ -40,6 +48,27 @@ export default function QuestionDetailPage() {
       default: return 'gray';
     }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Spin size="large" />
+      </div>
+    );
+  }
+
+  if (!question) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <Title level={2}>Question not found</Title>
+          <Link to="/question-bank" className="text-primary">
+            Back to Question Bank
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -98,7 +127,7 @@ export default function QuestionDetailPage() {
                 Answer Examples
               </Title>
             </div>
-            
+
             <div className="space-y-6">
               {question.examples.map((example, index) => (
                 <div key={index} className="bg-muted/50 rounded-lg p-6 border border-border">
