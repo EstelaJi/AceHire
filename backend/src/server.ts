@@ -49,6 +49,32 @@ interface AiQuestionResponse {
   question?: string;
 }
 
+// Coding interview interfaces
+interface CodingProblem {
+  id: string;
+  title: string;
+  description: string;
+  difficulty: string;
+  examples: Array<{ input: string; output: string; explanation?: string }>;
+  constraints: string[];
+  starter_code: Record<string, string>;
+  test_cases: Array<{ input: string; output: string }>;
+  hints: string[];
+  time_complexity: string;
+  space_complexity: string;
+}
+
+interface CodingSession {
+  sessionId: string;
+  problem: CodingProblem | null;
+  submissions: Array<{
+    code: string;
+    language: string;
+    evaluation: any;
+    submittedAt: number;
+  }>;
+}
+
 const app = express();
 app.use(cors());
 app.use(express.json());
@@ -73,6 +99,246 @@ app.get('/health', async (_req, res) => {
 });
 
 const interviews = new Map<string, InterviewMeta>(); // sessionId -> meta
+const codingSessions = new Map<string, CodingSession>(); // sessionId -> coding session
+
+// Problem cache to improve response time
+interface CachedProblem {
+  problem: CodingProblem;
+  timestamp: number;
+}
+const problemCache = new Map<string, CachedProblem[]>(); // difficulty -> problems array
+const CACHE_MAX_SIZE = 3; // Keep 3 problems per difficulty level
+const CACHE_TTL = 30 * 60 * 1000; // 30 minutes TTL
+
+// Pre-generate problems in background
+async function pregenerateProblems() {
+  const difficulties = ['easy', 'medium', 'hard'];
+  
+  for (const difficulty of difficulties) {
+    const existing = problemCache.get(difficulty) || [];
+    const needed = CACHE_MAX_SIZE - existing.length;
+    
+    if (needed > 0) {
+      console.log(`Pre-generating ${needed} ${difficulty} problems...`);
+      
+      for (let i = 0; i < needed; i++) {
+        try {
+          const { data } = await axios.post(`${config.aiServiceUrl}/coding/problem`, {
+            difficulty
+          }, { timeout: 60000 });
+          
+          if (data.success && data.problem) {
+            existing.push({
+              problem: data.problem,
+              timestamp: Date.now()
+            });
+          }
+        } catch (err) {
+          console.error(`Failed to pre-generate ${difficulty} problem:`, (err as Error).message);
+        }
+      }
+      
+      problemCache.set(difficulty, existing);
+    }
+  }
+}
+
+// Initial pre-generation
+setTimeout(pregenerateProblems, 5000);
+// Refresh cache periodically
+setInterval(pregenerateProblems, 10 * 60 * 1000); // Every 10 minutes
+
+// Get a problem from cache or generate new one
+async function getOrGenerateProblem(difficulty: string): Promise<CodingProblem | null> {
+  const cached = problemCache.get(difficulty) || [];
+  const now = Date.now();
+  
+  // Filter out expired problems
+  const valid = cached.filter(c => now - c.timestamp < CACHE_TTL);
+  
+  if (valid.length > 0) {
+    // Use the first valid problem and remove it from cache
+    const problem = valid[0].problem;
+    problemCache.set(difficulty, valid.slice(1));
+    
+    // Trigger background refill
+    setTimeout(() => pregenerateProblems(), 100);
+    
+    return problem;
+  }
+  
+  // No cache available, generate directly
+  try {
+    const { data } = await axios.post(`${config.aiServiceUrl}/coding/problem`, {
+      difficulty
+    }, { timeout: 60000 });
+    
+    if (data.success && data.problem) {
+      return data.problem;
+    }
+  } catch (err) {
+    console.error('Error generating problem:', (err as Error).message);
+  }
+  
+  return null;
+}
+
+// ==================== Coding Interview HTTP Routes ====================
+
+// Generate a new coding problem
+app.post('/api/coding/problem', async (req, res) => {
+  try {
+    const { difficulty = 'medium' } = req.body;
+    
+    // Use timeout response pattern
+    const timeoutMs = 8000; // 8 seconds timeout for response
+    
+    const timeoutPromise = new Promise<null>((_, reject) => {
+      setTimeout(() => reject(new Error('TIMEOUT')), timeoutMs);
+    });
+    
+    const problemPromise = getOrGenerateProblem(difficulty);
+    
+    const problem = await Promise.race([problemPromise, timeoutPromise]).catch(async (err) => {
+      if (err.message === 'TIMEOUT') {
+        // If timeout, try to get from cache without waiting
+        const cached = problemCache.get(difficulty) || [];
+        if (cached.length > 0) {
+          const result = cached[0].problem;
+          problemCache.set(difficulty, cached.slice(1));
+          return result;
+        }
+      }
+      throw err;
+    });
+    
+    if (problem) {
+      // Create a new coding session
+      const sessionId = uuid();
+      const codingSession: CodingSession = {
+        sessionId,
+        problem: problem,
+        submissions: []
+      };
+      codingSessions.set(sessionId, codingSession);
+      
+      res.json({
+        success: true,
+        sessionId,
+        problem: problem
+      });
+    } else {
+      res.status(500).json({ success: false, error: 'Failed to generate problem' });
+    }
+  } catch (err) {
+    console.error('Error generating coding problem:', (err as Error).message);
+    res.status(500).json({ success: false, error: (err as Error).message });
+  }
+});
+
+// Get current problem for a session
+app.get('/api/coding/problem/:sessionId', async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+    const session = codingSessions.get(sessionId);
+    
+    if (!session) {
+      res.status(404).json({ success: false, error: 'Session not found' });
+      return;
+    }
+    
+    res.json({
+      success: true,
+      problem: session.problem
+    });
+  } catch (err) {
+    console.error('Error getting problem:', (err as Error).message);
+    res.status(500).json({ success: false, error: (err as Error).message });
+  }
+});
+
+// Submit code for evaluation
+app.post('/api/coding/submit', async (req, res) => {
+  try {
+    const { sessionId, code, language, userOutput } = req.body;
+    
+    const session = codingSessions.get(sessionId);
+    if (!session) {
+      res.status(404).json({ success: false, error: 'Session not found' });
+      return;
+    }
+    
+    if (!session.problem) {
+      res.status(400).json({ success: false, error: 'No problem in session' });
+      return;
+    }
+    
+    const { data } = await axios.post(`${config.aiServiceUrl}/coding/evaluate`, {
+      problem: session.problem,
+      code,
+      language,
+      user_output: userOutput
+    });
+    
+    if (data.success && data.evaluation) {
+      // Store submission
+      session.submissions.push({
+        code,
+        language,
+        evaluation: data.evaluation,
+        submittedAt: Date.now()
+      });
+      
+      res.json({
+        success: true,
+        evaluation: data.evaluation
+      });
+    } else {
+      res.status(500).json({ success: false, error: 'Evaluation failed' });
+    }
+  } catch (err) {
+    console.error('Error submitting code:', (err as Error).message);
+    res.status(500).json({ success: false, error: (err as Error).message });
+  }
+});
+
+// Check code syntax
+app.post('/api/coding/syntax-check', async (req, res) => {
+  try {
+    const { code, language } = req.body;
+    
+    const { data } = await axios.post(`${config.aiServiceUrl}/coding/syntax-check`, {
+      code,
+      language
+    });
+    
+    res.json(data);
+  } catch (err) {
+    console.error('Error checking syntax:', (err as Error).message);
+    res.status(500).json({ success: false, error: (err as Error).message });
+  }
+});
+
+// Get submission history
+app.get('/api/coding/submissions/:sessionId', async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+    const session = codingSessions.get(sessionId);
+    
+    if (!session) {
+      res.status(404).json({ success: false, error: 'Session not found' });
+      return;
+    }
+    
+    res.json({
+      success: true,
+      submissions: session.submissions
+    });
+  } catch (err) {
+    console.error('Error getting submissions:', (err as Error).message);
+    res.status(500).json({ success: false, error: (err as Error).message });
+  }
+});
 
 async function sendInitialQuestion(sessionId: string, meta: InterviewMeta) {
   try {

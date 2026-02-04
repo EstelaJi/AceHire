@@ -11,6 +11,8 @@ load_dotenv()
 
 from interviewEngine import AIInterviewEngine  # type: ignore
 from interviewQuestionGenerator import InterviewPhase  # type: ignore
+from codingProblemGenerator import CodingProblemGenerator, get_problem_generator  # type: ignore
+from codeEvaluator import CodeEvaluator, get_code_evaluator  # type: ignore
 
 
 class AnalyzeRequest(BaseModel):
@@ -31,6 +33,23 @@ class EngineStartRequest(BaseModel):
 class EngineNextRequest(BaseModel):
   session_id: str
   text: str | None = None
+
+
+# Coding interview request models
+class GenerateCodingProblemRequest(BaseModel):
+  difficulty: str = "medium"  # easy, medium, hard
+
+
+class EvaluateCodeRequest(BaseModel):
+  problem: dict
+  code: str
+  language: str
+  user_output: str | None = None
+
+
+class SyntaxCheckRequest(BaseModel):
+  code: str
+  language: str
 
 
 app = FastAPI(title="AI Interview Service", version="0.1.0")
@@ -183,4 +202,85 @@ async def engine_next(payload: EngineNextRequest):
   # Reuse existing logic: if no question, generate one; here directly call evaluate process
   result = await engine.conduct_interview({"text": payload.text or ""})
   return result
+
+
+# ==================== Coding Interview Endpoints ====================
+
+@app.post("/coding/problem")
+async def generate_coding_problem(payload: GenerateCodingProblemRequest):
+  """Generate a coding problem based on difficulty level"""
+  try:
+    api_key = os.getenv("DEEPSEEK_API_KEY", "")
+    if not api_key:
+      raise HTTPException(status_code=500, detail="DEEPSEEK_API_KEY not configured")
+    
+    # Validate difficulty
+    difficulty = payload.difficulty.lower()
+    if difficulty not in ["easy", "medium", "hard"]:
+      difficulty = "medium"
+    
+    generator = get_problem_generator(api_key)
+    problem = generator.generate_problem(difficulty)
+    
+    return {
+      "success": True,
+      "problem": problem
+    }
+  except Exception as e:
+    import traceback
+    error_msg = f"Error generating coding problem: {str(e)}"
+    print(error_msg)
+    print(traceback.format_exc())
+    raise HTTPException(status_code=500, detail=error_msg)
+
+
+@app.post("/coding/evaluate")
+async def evaluate_coding_solution(payload: EvaluateCodeRequest):
+  """Evaluate a coding solution"""
+  try:
+    api_key = os.getenv("DEEPSEEK_API_KEY", "")
+    if not api_key:
+      raise HTTPException(status_code=500, detail="DEEPSEEK_API_KEY not configured")
+    
+    evaluator = get_code_evaluator(api_key)
+    evaluation = evaluator.evaluate_code(
+      problem=payload.problem,
+      code=payload.code,
+      language=payload.language,
+      user_output=payload.user_output
+    )
+    
+    return {
+      "success": True,
+      "evaluation": evaluation
+    }
+  except Exception as e:
+    import traceback
+    error_msg = f"Error evaluating code: {str(e)}"
+    print(error_msg)
+    print(traceback.format_exc())
+    raise HTTPException(status_code=500, detail=error_msg)
+
+
+@app.post("/coding/syntax-check")
+async def check_syntax(payload: SyntaxCheckRequest):
+  """Perform a quick syntax check on code"""
+  try:
+    api_key = os.getenv("DEEPSEEK_API_KEY", "")
+    if not api_key:
+      raise HTTPException(status_code=500, detail="DEEPSEEK_API_KEY not configured")
+    
+    evaluator = get_code_evaluator(api_key)
+    result = evaluator.quick_syntax_check(payload.code, payload.language)
+    
+    return {
+      "success": True,
+      "result": result
+    }
+  except Exception as e:
+    import traceback
+    error_msg = f"Error checking syntax: {str(e)}"
+    print(error_msg)
+    print(traceback.format_exc())
+    raise HTTPException(status_code=500, detail=error_msg)
 

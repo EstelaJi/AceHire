@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { Button, Select, Card, Tag } from 'antd';
-import { Sparkles, MessageSquare, FileText, TrendingUp, Filter } from "lucide-react";
+import { Sparkles, MessageSquare, FileText, TrendingUp, Filter, Code2, Terminal } from "lucide-react";
 import { useState, useEffect } from 'react';
 import { questions, Question } from './questionsData';
 
@@ -91,8 +91,8 @@ export default function HomePage() {
               <Button type="primary" size="large">
                 <Link to="/setup" style={{ color: 'inherit', textDecoration: 'none' }}>Start Practice Session</Link>
               </Button>
-              <Button>
-                <a href="#how-it-works" style={{ color: 'inherit', textDecoration: 'none' }}>Learn More</a>
+              <Button size="large" icon={<Code2 className="size-4" />}>
+                <Link to="/coding" style={{ color: 'inherit', textDecoration: 'none' }}>Coding Interview</Link>
               </Button>
             </div>
           </div>
@@ -104,13 +104,13 @@ export default function HomePage() {
             <h2 className="text-3xl md:text-4xl font-bold text-center text-foreground mb-12 text-balance">
               Everything You Need to Succeed
             </h2>
-            <div className="grid md:grid-cols-3 gap-8">
+            <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
               <div className="bg-card rounded-xl p-6 border border-border shadow-sm">
                 <div className="size-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
                   <MessageSquare className="size-6 text-primary" />
                 </div>
                 <h3 className="text-xl font-semibold text-foreground mb-2">Text & Voice Practice</h3>
-                <p className="text-muted-foreground leading-relaxed">
+                <p className="text-muted-foreground leading-relaxed text-sm">
                   Choose your preferred practice mode. Switch between text and voice to build confidence in any format.
                 </p>
               </div>
@@ -120,7 +120,7 @@ export default function HomePage() {
                   <FileText className="size-6 text-secondary" />
                 </div>
                 <h3 className="text-xl font-semibold text-foreground mb-2">Personalized Sessions</h3>
-                <p className="text-muted-foreground leading-relaxed">
+                <p className="text-muted-foreground leading-relaxed text-sm">
                   Select your industry and job level. Upload your resume for tailored questions that match your
                   experience.
                 </p>
@@ -131,10 +131,22 @@ export default function HomePage() {
                   <TrendingUp className="size-6 text-accent" />
                 </div>
                 <h3 className="text-xl font-semibold text-foreground mb-2">Detailed Feedback</h3>
-                <p className="text-muted-foreground leading-relaxed">
+                <p className="text-muted-foreground leading-relaxed text-sm">
                   Receive comprehensive reports after each session with actionable insights to improve your performance.
                 </p>
               </div>
+
+              <Link to="/coding" className="block">
+                <div className="bg-card rounded-xl p-6 border border-border shadow-sm hover:border-primary hover:shadow-md transition-all cursor-pointer h-full">
+                  <div className="size-12 rounded-lg bg-green-500/10 flex items-center justify-center mb-4">
+                    <Terminal className="size-6 text-green-600" />
+                  </div>
+                  <h3 className="text-xl font-semibold text-foreground mb-2">Coding Interview</h3>
+                  <p className="text-muted-foreground leading-relaxed text-sm">
+                    Practice algorithmic problems with our AI-powered coding environment. Get instant feedback on your solutions.
+                  </p>
+                </div>
+              </Link>
             </div>
           </div>
         </section>
