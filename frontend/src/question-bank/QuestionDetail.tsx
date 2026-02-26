@@ -1,19 +1,58 @@
-import { useParams, Link } from 'react-router-dom';
-import { Card, Tag, Button, Typography, Divider } from 'antd';
+import { useParams, Link, useNavigate } from 'react-router-dom';
+import { Card, Tag, Button, Typography, Spin, Alert } from 'antd';
 import { ArrowLeft, Lightbulb, MessageSquare } from 'lucide-react';
-import { questions, Question } from '../home/questionsData';
+import { useState, useEffect } from 'react';
+import { getQuestionById, Question } from '../services/api';
 
 const { Title, Paragraph } = Typography;
 
 export default function QuestionDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const question = questions.find(q => q.id === id);
+  const navigate = useNavigate();
+  const [question, setQuestion] = useState<Question | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  if (!question) {
+  useEffect(() => {
+    const fetchQuestion = async () => {
+      if (!id) {
+        navigate('/question-bank');
+        return;
+      }
+      try {
+        setLoading(true);
+        setError(null);
+        const data = await getQuestionById(id);
+        setQuestion(data);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load question');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchQuestion();
+  }, [id, navigate]);
+
+  if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-center">
-          <Title level={2}>Question not found</Title>
+        <Spin size="large" />
+      </div>
+    );
+  }
+
+  if (error || !question) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center max-w-md">
+          <Alert
+            message="Question not found"
+            description={error || "The question you're looking for doesn't exist."}
+            type="error"
+            showIcon
+            className="mb-4"
+          />
           <Link to="/question-bank" className="text-primary">
             Back to Question Bank
           </Link>

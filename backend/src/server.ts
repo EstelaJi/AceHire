@@ -8,6 +8,7 @@ import axios from 'axios';
 import { v4 as uuid } from 'uuid';
 import FormData from 'form-data';
 import { config } from './config';
+import { createQuestionRouter } from './routes/questions';
 
 type Role = 'ai' | 'candidate';
 
@@ -62,6 +63,8 @@ const redis = createClient({ url: config.redisUrl });
 redis.on('error', err => console.error('Redis error', err));
 
 const pool = new Pool({ connectionString: config.postgresUrl });
+
+app.use('/api/questions', createQuestionRouter(pool));
 
 app.get('/health', async (_req, res) => {
   try {
