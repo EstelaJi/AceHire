@@ -3,11 +3,12 @@ import express from 'express';
 import cors from 'cors';
 import { Server as SocketServer, Socket } from 'socket.io';
 import { createClient } from 'redis';
-import { Pool } from 'pg';
 import axios from 'axios';
 import { v4 as uuid } from 'uuid';
 import FormData from 'form-data';
 import { config } from './config';
+import { pool, initDatabase } from './db';
+import questionsRouter from './routes/questions';
 
 type Role = 'ai' | 'candidate';
 
@@ -61,8 +62,6 @@ const io = new SocketServer(server, {
 const redis = createClient({ url: config.redisUrl });
 redis.on('error', err => console.error('Redis error', err));
 
-const pool = new Pool({ connectionString: config.postgresUrl });
-
 app.get('/health', async (_req, res) => {
   try {
     await pool.query('SELECT 1');
@@ -71,6 +70,9 @@ app.get('/health', async (_req, res) => {
     res.status(500).json({ status: 'error', detail: (err as Error).message });
   }
 });
+
+// 注册问题库路由
+app.use('/api/questions', questionsRouter);
 
 const interviews = new Map<string, InterviewMeta>(); // sessionId -> meta
 
@@ -290,6 +292,7 @@ io.on('connection', socket => {
 
 async function start() {
   await redis.connect();
+  await initDatabase();
   server.listen(config.port, () => {
     console.log(`API server listening on http://localhost:${config.port}`);
   });

@@ -1,13 +1,51 @@
 import { useParams, Link } from 'react-router-dom';
-import { Card, Tag, Button, Typography, Divider } from 'antd';
+import { Card, Tag, Button, Typography, Divider, Spin, message } from 'antd';
 import { ArrowLeft, Lightbulb, MessageSquare } from 'lucide-react';
-import { questions, Question } from '../home/questionsData';
+import { useState, useEffect } from 'react';
+import { apiService, Question } from '../services/api';
 
 const { Title, Paragraph } = Typography;
 
 export default function QuestionDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const question = questions.find(q => q.id === id);
+  const [question, setQuestion] = useState<Question | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchQuestion = async () => {
+      if (!id) return;
+
+      try {
+        setLoading(true);
+        const questionId = parseInt(id, 10);
+        if (isNaN(questionId)) {
+          message.error('Invalid question ID');
+          setLoading(false);
+          return;
+        }
+
+        const response = await apiService.getQuestion(questionId);
+        if (response.success) {
+          setQuestion(response.data);
+        }
+      } catch (error) {
+        console.error('Failed to fetch question:', error);
+        message.error('Failed to load question. Please try again later.');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchQuestion();
+  }, [id]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Spin size="large" />
+      </div>
+    );
+  }
 
   if (!question) {
     return (
@@ -98,7 +136,7 @@ export default function QuestionDetailPage() {
                 Answer Examples
               </Title>
             </div>
-            
+
             <div className="space-y-6">
               {question.examples.map((example, index) => (
                 <div key={index} className="bg-muted/50 rounded-lg p-6 border border-border">
