@@ -1,13 +1,36 @@
 import { useParams, Link } from 'react-router-dom';
-import { Card, Tag, Button, Typography, Divider } from 'antd';
+import { Card, Tag, Button, Typography, Divider, Spin, Alert } from 'antd';
 import { ArrowLeft, Lightbulb, MessageSquare } from 'lucide-react';
-import { questions, Question } from '../home/questionsData';
+import { Question } from '../home/questionsData';
+import { useQuestion } from '../hooks/useQuestions';
 
 const { Title, Paragraph } = Typography;
 
 export default function QuestionDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const question = questions.find(q => q.id === id);
+  const { question, loading, error } = useQuestion(id);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Spin size="large" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Alert
+          message="Error loading question"
+          description={error}
+          type="error"
+          showIcon
+          className="max-w-md"
+        />
+      </div>
+    );
+  }
 
   if (!question) {
     return (

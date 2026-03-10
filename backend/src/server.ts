@@ -72,6 +72,72 @@ app.get('/health', async (_req, res) => {
   }
 });
 
+// Question API endpoints
+app.get('/api/questions', async (_req, res) => {
+  try {
+    const result = await pool.query('SELECT * FROM questions ORDER BY id');
+    res.json(result.rows);
+  } catch (err) {
+    res.status(500).json({ status: 'error', detail: (err as Error).message });
+  }
+});
+
+app.get('/api/questions/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const result = await pool.query('SELECT * FROM questions WHERE id = $1', [id]);
+    if (result.rows.length === 0) {
+      res.status(404).json({ status: 'error', detail: 'Question not found' });
+    } else {
+      res.json(result.rows[0]);
+    }
+  } catch (err) {
+    res.status(500).json({ status: 'error', detail: (err as Error).message });
+  }
+});
+
+app.post('/api/questions', async (req, res) => {
+  try {
+    const { question, level, type, industry, explanation, examples } = req.body;
+    
+    // Validate required fields
+    if (!question || !level || !type || !explanation || !examples) {
+      return res.status(400).json({ 
+        status: 'error', 
+        detail: 'Missing required fields: question, level, type, explanation, examples' 
+      });
+    }
+
+    // Validate level and type
+    const validLevels = ['easy', 'medium', 'hard'];
+    const validTypes = ['behavior', 'technical', 'product', 'system design'];
+    
+    if (!validLevels.includes(level)) {
+      return res.status(400).json({ 
+        status: 'error', 
+        detail: 'Invalid level. Must be: easy, medium, hard' 
+      });
+    }
+    
+    if (!validTypes.includes(type)) {
+      return res.status(400).json({ 
+        status: 'error', 
+        detail: 'Invalid type. Must be: behavior, technical, product, system design' 
+      });
+    }
+
+    const id = uuid();
+    const result = await pool.query(
+      'INSERT INTO questions (id, question, level, type, industry, explanation, examples) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
+      [id, question, level, type, industry || null, explanation, JSON.stringify(examples)]
+    );
+    
+    res.status(201).json(result.rows[0]);
+  } catch (err) {
+    res.status(500).json({ status: 'error', detail: (err as Error).message });
+  }
+});
+
 const interviews = new Map<string, InterviewMeta>(); // sessionId -> meta
 
 async function sendInitialQuestion(sessionId: string, meta: InterviewMeta) {

@@ -1,21 +1,15 @@
 import { Link } from "react-router-dom";
-import { Button, Select, Card, Tag } from 'antd';
+import { Button, Select, Card, Tag, Spin, Alert } from 'antd';
 import { Sparkles, MessageSquare, FileText, TrendingUp, Filter } from "lucide-react";
 import { useState, useEffect } from 'react';
-import { questions, Question } from './questionsData';
+import { Question } from './questionsData';
+import { useQuestions } from '../hooks/useQuestions';
 
 export default function HomePage() {
-  const [randomQuestions, setRandomQuestions] = useState<Question[]>([]);
+  const { questions, loading, error } = useQuestions();
   const [selectedLevel, setSelectedLevel] = useState<string>('all');
   const [selectedType, setSelectedType] = useState<string>('all');
   const [filteredQuestions, setFilteredQuestions] = useState<Question[]>([]);
-
-  useEffect(() => {
-    // Get 6 random questions initially
-    const shuffled = [...questions].sort(() => 0.5 - Math.random());
-    setRandomQuestions(shuffled.slice(0, 6));
-    setFilteredQuestions(shuffled.slice(0, 6));
-  }, []);
 
   useEffect(() => {
     let filtered = [...questions];
@@ -31,7 +25,7 @@ export default function HomePage() {
     // Get up to 6 random questions from filtered results
     const shuffled = [...filtered].sort(() => 0.5 - Math.random());
     setFilteredQuestions(shuffled.slice(0, 6));
-  }, [selectedLevel, selectedType]);
+  }, [questions, selectedLevel, selectedType]);
 
   const getLevelColor = (level: string) => {
     switch (level) {
@@ -238,19 +232,33 @@ export default function HomePage() {
             </div>
 
             {/* Questions Grid */}
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredQuestions.map((question) => (
-                <Card key={question.id} className="h-full">
-                  <div className="flex flex-col gap-4">
-                    <div className="flex gap-2 flex-wrap">
-                      <Tag color={getLevelColor(question.level)}>{question.level}</Tag>
-                      <Tag color={getTypeColor(question.type)}>{question.type}</Tag>
+            {loading ? (
+              <div className="flex justify-center items-center py-20">
+                <Spin size="large" />
+              </div>
+            ) : error ? (
+              <Alert
+                message="Error loading questions"
+                description={error}
+                type="error"
+                showIcon
+                className="max-w-md mx-auto"
+              />
+            ) : (
+              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {filteredQuestions.map((question) => (
+                  <Card key={question.id} className="h-full">
+                    <div className="flex flex-col gap-4">
+                      <div className="flex gap-2 flex-wrap">
+                        <Tag color={getLevelColor(question.level)}>{question.level}</Tag>
+                        <Tag color={getTypeColor(question.type)}>{question.type}</Tag>
+                      </div>
+                      <p className="text-foreground leading-relaxed">{question.question}</p>
                     </div>
-                    <p className="text-foreground leading-relaxed">{question.question}</p>
-                  </div>
-                </Card>
-              ))}
-            </div>
+                  </Card>
+                ))}
+              </div>
+            )}
           </div>
         </section>
       </main>
