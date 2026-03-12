@@ -1,13 +1,20 @@
 import { useState, useEffect } from 'react';
-import { Select, Card, Tag, Button } from 'antd';
+import { Select, Card, Tag, Button, Spin, Alert } from 'antd';
 import { Filter, ArrowLeft } from "lucide-react";
 import { Link } from "react-router-dom";
-import { questions, Question } from '../home/questionsData';
+import { questionService, Question } from '../services/api';
 
 export default function QuestionBankPage() {
   const [selectedLevel, setSelectedLevel] = useState<string>('all');
   const [selectedType, setSelectedType] = useState<string>('all');
+  const [questions, setQuestions] = useState<Question[]>([]);
   const [filteredQuestions, setFilteredQuestions] = useState<Question[]>([]);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchQuestions();
+  }, []);
 
   useEffect(() => {
     let filtered = [...questions];
@@ -21,7 +28,22 @@ export default function QuestionBankPage() {
     }
     
     setFilteredQuestions(filtered);
-  }, [selectedLevel, selectedType]);
+  }, [selectedLevel, selectedType, questions]);
+
+  const fetchQuestions = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+      const data = await questionService.getQuestions();
+      setQuestions(data);
+      setFilteredQuestions(data);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch questions');
+      console.error('Error fetching questions:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const getLevelColor = (level: string) => {
     switch (level) {
@@ -91,24 +113,49 @@ export default function QuestionBankPage() {
             />
           </div>
 
-          {/* Questions Grid */}
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredQuestions.map((question) => (
-              <Link key={question.id} to={`/question-bank/${question.id}`} style={{ textDecoration: 'none' }}>
-                <Card className="h-full cursor-pointer hover:shadow-lg transition-shadow duration-200">
-                  <div className="flex flex-col gap-4">
-                    <div className="flex gap-2 flex-wrap">
-                      <Tag color={getLevelColor(question.level)}>{question.level}</Tag>
-                      <Tag color={getTypeColor(question.type)}>{question.type}</Tag>
-                    </div>
-                    <p className="text-foreground leading-relaxed">{question.question}</p>
-                  </div>
-                </Card>
-              </Link>
-            ))}
-          </div>
+          {/* Loading State */}
+          {loading && (
+            <div className="text-center py-20">
+              <Spin size="large" />
+              <p className="text-muted-foreground mt-4">Loading questions...</p>
+            </div>
+          )}
 
-          {filteredQuestions.length === 0 && (
+          {/* Error State */}
+          {error && (
+            <Alert
+              message="Error"
+              description={error}
+              type="error"
+              showIcon
+              action={
+                <Button size="small" type="primary" onClick={fetchQuestions}>
+                  Retry
+                </Button>
+              }
+            />
+          )}
+
+          {/* Questions Grid */}
+          {!loading && !error && (
+            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {filteredQuestions.map((question) => (
+                <Link key={question.id} to={`/question-bank/${question.id}`} style={{ textDecoration: 'none' }}>
+                  <Card className="h-full cursor-pointer hover:shadow-lg transition-shadow duration-200">
+                    <div className="flex flex-col gap-4">
+                      <div className="flex gap-2 flex-wrap">
+                        <Tag color={getLevelColor(question.level)}>{question.level}</Tag>
+                        <Tag color={getTypeColor(question.type)}>{question.type}</Tag>
+                      </div>
+                      <p className="text-foreground leading-relaxed">{question.question}</p>
+                    </div>
+                  </Card>
+                </Link>
+              ))}
+            </div>
+          )}
+
+          {!loading && !error && filteredQuestions.length === 0 && (
             <div className="text-center py-20">
               <p className="text-muted-foreground text-lg">No questions found matching your filters.</p>
             </div>
