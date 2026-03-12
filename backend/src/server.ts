@@ -1,6 +1,4 @@
 import http from 'http';
-import express from 'express';
-import cors from 'cors';
 import { Server as SocketServer, Socket } from 'socket.io';
 import { createClient } from 'redis';
 import { Pool } from 'pg';
@@ -8,6 +6,7 @@ import axios from 'axios';
 import { v4 as uuid } from 'uuid';
 import FormData from 'form-data';
 import { config } from './config';
+import { createApp } from './app';
 
 type Role = 'ai' | 'candidate';
 
@@ -49,27 +48,15 @@ interface AiQuestionResponse {
   question?: string;
 }
 
-const app = express();
-app.use(cors());
-app.use(express.json());
-
-const server = http.createServer(app);
-const io = new SocketServer(server, {
-  cors: { origin: '*' }
-});
-
 const redis = createClient({ url: config.redisUrl });
 redis.on('error', err => console.error('Redis error', err));
 
 const pool = new Pool({ connectionString: config.postgresUrl });
 
-app.get('/health', async (_req, res) => {
-  try {
-    await pool.query('SELECT 1');
-    res.json({ status: 'ok' });
-  } catch (err) {
-    res.status(500).json({ status: 'error', detail: (err as Error).message });
-  }
+const app = createApp(pool);
+const server = http.createServer(app);
+const io = new SocketServer(server, {
+  cors: { origin: '*' }
 });
 
 const interviews = new Map<string, InterviewMeta>(); // sessionId -> meta
